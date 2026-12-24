@@ -8,19 +8,21 @@ Zero 2 W. You can go back to the stock software with one command.
 ![Touch screen: home, printing, print list and calibration](docs/images/screen_main.png)
 
 > [!WARNING]
-> **Beta.** We print with this on one Adventurer 3 Lite. The installer has not been
-> tested on a real printer yet. It replaces the firmware of the motion controller,
-> which controls the heaters. You do this at your own risk. Do not leave the printer
-> alone until you have seen it heat, stop and print correctly.
+> **Beta, tested on one Adventurer 3 Lite.** It should probably also work on the
+> Adventurer 3 and Adventurer 3 Pro. [Status](#status) lists what has been tested.
+> This replaces the firmware of the motion controller, which controls the heaters.
+> You do this at your own risk. Do not leave the printer alone until you have seen it
+> heat, stop and print correctly.
 
 This project is not made or supported by Flashforge.
 
 ## Will it work on my printer?
 
 We made this for an **Adventurer 3 Lite** with stock firmware 1.2.5 and an STM32F103
-motion chip, because that is the printer we have. **You can try it on any
-Adventurer 3.** It tells you when your printer differs from ours and goes on, and you
-do it at your own risk.
+motion chip, because that is the printer we have. It should probably also work on the
+**Adventurer 3** and **Adventurer 3 Pro**, which have the same mainboard. You can try it
+on any Adventurer 3: it tells you when your printer differs from ours and goes on, and
+you do it at your own risk.
 
 | | What we have | What to expect with others |
 |---|---|---|
@@ -78,9 +80,9 @@ better slicer settings.
 | Reconnecting after a restart of Klipper or the printer | works |
 | Going back to the stock software | works |
 | PETG, ABS, ASA | preheating and fan settings included. The slicer profiles are for PLA |
-| USB stick installer, host installer, nozzle height screen | not tested on a real printer. We set up our own printer by hand before they existed |
-| Other Adventurer 3 models | not tested |
-| Raspberry Pi Zero 2 W, or any host plugged straight into the printer | not tested |
+| USB stick installer, host installer, nozzle height screen | not tested yet. Our own printer was set up by hand |
+| Adventurer 3, Adventurer 3 Pro | should work, not tested |
+| Raspberry Pi Zero 2 W, or any host plugged straight into the printer | should work, not tested |
 
 ## Install
 
