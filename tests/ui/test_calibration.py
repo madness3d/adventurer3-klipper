@@ -1,14 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """The nozzle height calibration, the Calibrate menu and the Z+ limit, against a fake Moonraker."""
-import os
-import subprocess
-import tempfile
 import unittest
 
-from fake_moonraker import FakeMoonraker
-
-HERE = os.path.dirname(os.path.abspath(__file__))
-UI = os.path.join(HERE, "..", "..", "ui")
+from ui_driver import Ui
 
 START = ("SET_IDLE_TIMEOUT TIMEOUT=1800\nM140 S50\nG90\nSET_GCODE_OFFSET Z=0\nBED_MESH_CLEAR\nG28\n"
          "G1 X79 Y79 F3000\nG1 Z5 F600")
@@ -18,55 +12,7 @@ CANCEL = "SET_GCODE_OFFSET Z=0.000\nM140 S0\nSET_IDLE_TIMEOUT TIMEOUT=600\nG91\n
 CAL_INTRO, CAL_END = "0", "8"
 
 
-def setUpModule():
-    global TMP, DRIVER
-    TMP = tempfile.TemporaryDirectory()
-    DRIVER = os.path.join(TMP.name, "driver")
-    subprocess.run(["gcc", "-std=gnu99", "-O1", "-Wall", "-Wextra", "-Werror", "-I", UI, os.path.join(HERE, "driver.c"),
-                    "-o", DRIVER], check=True)
-
-
-def tearDownModule():
-    TMP.cleanup()
-
-
-class Ui(unittest.TestCase):
-    def setUp(self):
-        self.mr = FakeMoonraker()
-        self.addCleanup(self.mr.close)
-        self.p = subprocess.Popen([DRIVER, str(self.mr.port)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-        self.addCleanup(self.stop)
-
-    def stop(self):
-        self.p.stdin.close()
-        self.p.wait(timeout=10)
-        self.p.stdout.close()
-
-    def cmd(self, line):
-        self.p.stdin.write(line + "\n")
-        self.p.stdin.flush()
-        while True:
-            out = self.p.stdout.readline()
-            self.assertTrue(out, "driver ended")
-            if out.startswith("@ "):
-                return out[2:].rstrip("\n")
-
-    def info(self):
-        head, enabled = self.cmd("info").split("|enabled=")
-        head, toast = head.split(" toast=")
-        d = dict(kv.split("=") for kv in head.split())
-        d.update(toast=toast, enabled=set(filter(None, enabled.split(","))))
-        return d
-
-    def tap(self, name):
-        self.assertEqual(self.cmd("tap " + name), "ok", name)
-
-    def sent(self):
-        """Sends what is queued; the scripts since the last call."""
-        self.cmd("run")
-        new, self.mr.scripts = self.mr.scripts, []
-        return new
-
+class Calibration(Ui):
     def open(self, screen="SCR_CAL"):
         self.cmd("poll")
         self.cmd("screen " + screen)
@@ -87,7 +33,7 @@ class Ui(unittest.TestCase):
         return self.info()["enabled"]
 
 
-class NozzleHeight(Ui):
+class NozzleHeight(Calibration):
     def test_query_asks_for_the_macro(self):
         self.cmd("poll")
         self.assertIn("&gcode_macro%20_CALIBRATION=z_set,z_top,z_max", self.mr.queries[0])
@@ -219,7 +165,7 @@ class NozzleHeight(Ui):
         self.assertEqual(self.info()["screen"], menu)
 
 
-class Menu(Ui):
+class Menu(Calibration):
     def enabled(self, macro):
         if macro is None:
             del self.mr.status["gcode_macro _CALIBRATION"]
@@ -239,7 +185,7 @@ class Menu(Ui):
         self.assertLessEqual({"B_CAL_TOP", "B_CAL_MESH", "B_CAL_Z"}, i["enabled"])
 
 
-class MoveUp(Ui):
+class MoveUp(Calibration):
     def move_screen(self, z, z_top=152.0):
         self.mr.status["toolhead"]["position"] = [79, 79, z, 0]
         self.mr.status["gcode_macro _CALIBRATION"]["z_top"] = z_top
@@ -271,7 +217,7 @@ class MoveUp(Ui):
         self.assertEqual(self.sent(), ["G91\nG1 Z10.0 F600\nG90"])
 
 
-class MeshStart(Ui):
+class MeshStart(Calibration):
     def test_mesh_probe_stays_below_one_millimetre(self):
         self.mr.status["bed_mesh"] = {"profiles": {}}
         self.open()

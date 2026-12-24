@@ -47,6 +47,5 @@ cp "$TMP/out/klipper.bin" "$OUT_FILE"
 
 echo
 echo "Built $OUT_FILE ($size bytes). Now, with the printer connected:"
-echo "  scp $OUT_FILE root@10.10.100.254:/opt/klipper/klipper.bin"
+echo "  ssh root@10.10.100.254 'cat > /opt/klipper/klipper.bin' < $OUT_FILE"
 echo "  ssh root@10.10.100.254 /opt/klipper/klipper-mode on"
-echo "(If scp says sftp-server is not found, add -O after scp.)"

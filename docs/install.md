@@ -74,7 +74,7 @@ ssh root@10.10.100.254 /opt/klipper/klipper-mode status
 ```
 
 SSH works with the key you put on the stick. If the key is on another computer,
-copy it to the host or run the `ssh` and `scp` commands there, using the printer's
+copy it to the host or run the `ssh` commands there, using the printer's
 Wi-Fi address.
 
 ## 4. Set up the host
@@ -122,11 +122,11 @@ On the host:
 
 ```bash
 host/build-mcu-firmware.sh
-scp build/klipper.bin root@10.10.100.254:/opt/klipper/klipper.bin
+ssh root@10.10.100.254 'cat > /opt/klipper/klipper.bin' < build/klipper.bin
 ssh root@10.10.100.254 /opt/klipper/klipper-mode on
 ```
 
-If `scp` says that `sftp-server` is not found, write `scp -O` instead of `scp`.
+The first `ssh` line copies the file. `scp` does not work with this printer.
 
 The last command checks the chip again, writes the firmware, compares it and
 restarts the printer. Do not turn the printer off while it runs.
@@ -151,9 +151,23 @@ versions match:
 
 ```bash
 host/build-mcu-firmware.sh
-scp build/klipper.bin root@10.10.100.254:/tmp/klipper.bin
+ssh root@10.10.100.254 'cat > /tmp/klipper.bin' < build/klipper.bin
 ssh root@10.10.100.254 /opt/klipper/klipper-mode firmware /tmp/klipper.bin
 ```
+
+## Updating the touch screen program
+
+Download `ffui` from the
+[releases page](https://github.com/madness3d/adventurer3-klipper/releases) or build it
+with `tools/build_ui.sh`. The printer must not be printing.
+
+```bash
+ssh root@10.10.100.254 'cat > /opt/klipper/ffui.new' < ffui
+ssh root@10.10.100.254 'cd /opt/klipper && chmod 755 ffui.new && cp ffui ffui.old && mv ffui.new ffui && sync && killall ffui'
+```
+
+The screen starts again by itself in a few seconds. Your settings stay. The old version
+is kept as `/opt/klipper/ffui.old`.
 
 ## Security
 

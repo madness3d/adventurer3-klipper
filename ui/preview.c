@@ -28,6 +28,7 @@ static const double MESH[9] = { -0.12, 0.03, -0.05, -0.08, 0.0, -0.02, -0.10, 0.
 
 static void base(void)
 {
+	noz_rating = 265; preset[0][0] = 220; preset[1][0] = 250;
 	memset(&st, 0, sizeof st);
 	st.link = 1; ever_linked = 1;
 	strcpy(st.klippy, "ready"); strcpy(st.job, "standby");
@@ -74,7 +75,7 @@ static void ztop_running(int phase)
 	cal_kind = SCR_ZTOP; cal_phase = phase; cal_bed = 50; cal_heated = 1; st.bed = 50; st.bed_t = 50;
 }
 
-/* the screens added for the nozzle height, and the plain tab screens */
+/* the screens added for the nozzle height and its rating, and the plain tab screens */
 static void more_shots(void)
 {
 	base(); not_measured(); shot("e3_cal_menu_unmeasured", SCR_CAL);
@@ -84,10 +85,12 @@ static void more_shots(void)
 	base(); ztop_running(CAL_HEAT); st.bed = 41; shot("i3_ztop_prep", SCR_ZTOP);
 	base(); ztop_running(CAL_ADJ); st.mp_active = 1; st.mp_z = -3.3; pressed_id = B_ZS3; shot("i4_ztop_adjust", SCR_ZTOP);
 	base(); ztop_running(CAL_ADJ); st.mp_active = 1; st.mp_z = 5; shot("i5_ztop_adjust_start", SCR_ZTOP);
+	base(); choose_rating(240); shot("h4_more_240", SCR_MORE);
 	base(); st.ext = 186; st.ext_t = 220; st.bed = 50; st.bed_t = 50; shot("j1_heat", SCR_HEAT);
 	base(); shot("j2_filament", SCR_FIL);
 	base(); shot("j3_move", SCR_MOVE);
 	base(); st.pos[2] = st.z_top; say(0, "%s", L("Already at the top", "Jo ylhäällä")); shot("j4_move_top", SCR_MOVE);
+	base(); choose_rating(240); st.ext = 205; st.ext_t = 245; st.bed = 70; st.bed_t = 70; shot("j5_heat_over", SCR_HEAT);
 }
 
 int main(int argc, char **argv)

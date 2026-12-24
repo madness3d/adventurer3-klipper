@@ -32,8 +32,14 @@
  * Settings: /opt/klipper/ffui.conf, key=value lines:
  *   lang=en|fi            UI language (default en; set here, not in the menus)
  *   theme=dark|light      colours (default dark; changed on the More screen)
+ *   nozzle_rating=240|265 the nozzle's rated maximum: targets above it are shown in
+ *                         red, the highest target is 10 more. Changed on the More
+ *                         screen. Without the line the stock software's setting
+ *                         /opt/finder_rush/select-extruder ("0.4-265") is read;
+ *                         without that it is 240
  *   pla_nozzle= pla_bed= petg_nozzle= petg_bed=
- *                         presets (220/50, 250/70); tap a selected preset to edit
+ *                         presets (220/50, 250/70, with a 240 nozzle 240/70); tap a
+ *                         selected preset to edit
  *   moonraker_host=IP     moonraker_port=N
  *   web=TEXT              shown on the More screen, e.g. "http://klipper.local"
  *
@@ -69,8 +75,7 @@ typedef struct { const glyph_t *g; const uint8_t *bm; int asc, desc; } font_t;
 typedef struct { uint8_t w, h; uint32_t off; } icon_t;
 #include "fonts.h"
 
-#define VERSION "0.7"
-#define CONF "/opt/klipper/ffui.conf"
+#define VERSION "0.8"
 #define TAP_FIFO "/tmp/ffui.in"
 #define W 240
 #define H 320
@@ -93,7 +98,6 @@ static const rgb_t K_PRINT = { 124, 58, 237 }, K_HEAT = { 234, 88, 12 }, K_FIL =
 		   K_MOVE = { 37, 99, 235 }, K_CAL = { 13, 148, 136 }, K_LIGHT = { 217, 119, 6 },
 		   K_MORE = { 100, 116, 139 }, K_GREEN = { 22, 163, 74 }, K_RED = { 220, 38, 38 },
 		   K_COOL = { 90, 140, 220 }, K_WHITE = { 255, 255, 255 };
-static int theme; /* 0 dark (default), 1 light */
 static const theme_t *T = &th_dark;
 
 static rgb_t mixc(rgb_t a, rgb_t b, int pct)
@@ -106,10 +110,6 @@ static rgb_t mixc(rgb_t a, rgb_t b, int pct)
 static uint16_t c16(rgb_t c) { return (uint16_t)(((c.r & 0xF8) << 8) | ((c.g & 0xFC) << 3) | (c.b >> 3)); }
 #define RGB(r, g, b) (uint16_t)((((r) & 0xF8) << 8) | (((g) & 0xFC) << 3) | ((b) >> 3))
 
-/* UI language: 0 English (default), 1 Finnish */
-static int lang;
-#define L(en, fi) (lang ? (fi) : (en))
-
 static uint16_t bb[W * H];  /* what we draw, upright */
 static uint16_t out[W * H]; /* what goes to the panel, rotated 180 */
 static int fbfd = -1, tsfd = -1, tapfd = -1, debug;
@@ -117,15 +117,6 @@ static int res_pipe[2];
 static const char *mr_host = "10.10.100.2";
 static int mr_port = 7125;
 static char conf_host[64], web_label[64];
-
-/* presets, shared by Heat and Filament: nozzle, bed */
-static int preset[2][2] = { { 220, 50 }, { 250, 70 } };
-static const char *const preset_name[2] = { "PLA", "PETG" };
-#define NOZ_MIN 170 /* Klipper min_extrude_temp */
-#define NOZ_MAX 275 /* Klipper max_temp is 280: a reading above it shuts Klipper down, so 5 degrees stay for overshoot */
-#define NOZ_REC 265 /* the 0.4 / 0.6 nozzle's rated maximum (Flashforge): a target above it is shown in red */
-#define BED_MIN 40
-#define BED_MAX 100 /* the stock UI's limit; Klipper max_temp is 110 so the PID's overshoot at 100 has room */
 
 /* calibration: bed centre (X/Y endstops 159 and 4, the stock UI's G92 X80 Y-75),
    the 3x3 mesh corners and the height each mesh point starts from
@@ -151,48 +142,7 @@ static long long now_ms(void)
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
-/* ------------------------------------------------------------ settings -- */
-
-static void load_conf(void)
-{
-	FILE *f = fopen(CONF, "r");
-	char line[128];
-	if (!f) return;
-	while (fgets(line, sizeof line, f)) {
-		line[strcspn(line, "\r\n")] = 0;
-		char *v = strchr(line, '=');
-		if (!v) continue;
-		*v++ = 0;
-		if (!strcmp(line, "lang")) lang = !strcmp(v, "fi");
-		if (!strcmp(line, "theme")) theme = !strcmp(v, "light"), T = theme ? &th_light : &th_dark;
-		if (!strcmp(line, "moonraker_host")) snprintf(conf_host, sizeof conf_host, "%s", v), mr_host = conf_host;
-		if (!strcmp(line, "moonraker_port")) mr_port = atoi(v);
-		if (!strcmp(line, "web")) snprintf(web_label, sizeof web_label, "%s", v);
-		for (int p = 0; p < 2; p++) {
-			char k[24];
-			snprintf(k, sizeof k, "%s_nozzle", p ? "petg" : "pla");
-			if (!strcmp(line, k)) preset[p][0] = clampi(atoi(v), NOZ_MIN, NOZ_MAX);
-			snprintf(k, sizeof k, "%s_bed", p ? "petg" : "pla");
-			if (!strcmp(line, k)) preset[p][1] = atoi(v) < BED_MIN ? 0 : clampi(atoi(v), BED_MIN, BED_MAX);
-		}
-	}
-	fclose(f);
-}
-
-static int save_conf(void)
-{
-	FILE *f = fopen(CONF ".tmp", "w");
-	if (!f) return -1;
-	fprintf(f, "lang=%s\n", lang ? "fi" : "en");
-	fprintf(f, "theme=%s\n", theme ? "light" : "dark");
-	fprintf(f, "pla_nozzle=%d\npla_bed=%d\npetg_nozzle=%d\npetg_bed=%d\n", preset[0][0], preset[0][1], preset[1][0],
-		preset[1][1]);
-	if (conf_host[0]) fprintf(f, "moonraker_host=%s\n", conf_host);
-	if (mr_port != 7125) fprintf(f, "moonraker_port=%d\n", mr_port);
-	if (web_label[0]) fprintf(f, "web=%s\n", web_label);
-	if (fclose(f)) return -1;
-	return rename(CONF ".tmp", CONF);
-}
+#include "settings.c"
 
 /* ------------------------------------------------------------- drawing -- */
 
@@ -957,10 +907,13 @@ static int gcode(int tag, const char *label, const char *script)
    quick taps become one command and cannot arrive out of order. */
 static int want[2] = { -1, -1 }; /* extruder, bed; -1 = nothing pending */
 static long long want_at, want_clear_at;
-static const int tmin[2] = { NOZ_MIN, BED_MIN }, tmax[2] = { NOZ_MAX, BED_MAX }; /* max_temp 280 / 110 in printer.cfg */
+static const int tmin[2] = { NOZ_MIN, BED_MIN };
 static int ui_fan; /* the UI turned the part fan on for a hot nozzle (it also cools the heatbreak) */
 
 static int target_of(int h) { return want[h] >= 0 ? want[h] : (int)((h ? st.bed_t : st.ext_t) + 0.5); }
+
+/* the highest target of a heater */
+static int tmax(int h) { return h ? BED_MAX : noz_max(); }
 
 static void temp_bump(int h, int d)
 {
@@ -969,8 +922,10 @@ static void temp_bump(int h, int d)
 		v = d > 0 ? tmin[h] : 0;
 	else if (cur + d < tmin[h])
 		v = 0;
+	else if (d > 0 && cur + d > tmax(h))
+		v = cur > tmax(h) ? cur : tmax(h); /* already above the limit (set elsewhere, or before the rating changed): stays */
 	else
-		v = cur + d > tmax[h] ? tmax[h] : cur + d;
+		v = cur + d;
 	want[h] = v;
 	want_at = now_ms() + 700;
 	want_clear_at = 0;
@@ -1039,7 +994,7 @@ static int jt_can(int dir)
 {
 	int v;
 	switch (jt_sel) {
-	case JT_NOZ: v = target_of(0); return dir < 0 ? v - 5 >= (printing() ? NOZ_MIN : 0) && v > 0 : v < NOZ_MAX;
+	case JT_NOZ: v = target_of(0); return dir < 0 ? v - 5 >= (printing() ? NOZ_MIN : 0) && v > 0 : v < noz_max();
 	case JT_BED: v = target_of(1); return dir < 0 ? v > 0 : v < BED_MAX;
 	case JT_FAN: v = fan_of(); return dir < 0 ? v > fan_floor() : v < 100;
 	case JT_SPD: v = spd_of(); return dir < 0 ? v > 20 : v < 200;
@@ -1275,7 +1230,7 @@ enum {
 	B_PRINT, B_HEAT, B_FIL, B_MOVE, B_CALIB, B_LIGHT, B_MORE, B_PILL,
 	B_TAB0, B_TAB1, B_TAB2, B_TAB3, B_TAB4,
 	B_XM, B_XP, B_YM, B_YP, B_ZM, B_ZP, B_HOME, B_STEP0, B_STEP1, B_STEP2, B_MOTORS_OFF,
-	B_RESTART, B_THEME_DARK, B_THEME_LIGHT,
+	B_RESTART, B_THEME_DARK, B_THEME_LIGHT, B_RATE_240, B_RATE_265,
 	B_EXT_M, B_EXT_P, B_BED_M, B_BED_P, B_PRESET0, B_PRESET1, B_COOL,
 	B_MAT0, B_MAT1, B_LOAD, B_UNLOAD, B_STOP, B_HEAT_OFF,
 	B_ED_NM, B_ED_NP, B_ED_BM, B_ED_BP, B_ED_CANCEL, B_ED_SAVE,
@@ -1569,7 +1524,7 @@ static void draw_home(void)
 		int x = 8 + h * 112;
 		circle(x + 22, 65, 12, c16(h ? K_LIGHT : K_HEAT));
 		icon(h ? IC_HEATER_15 : IC_FLAME_15, x + 22, 65, WHITE);
-		text(lf, x + 40, 61, tl[h], !h && ready() && target_of(0) > NOZ_REC ? c16(K_RED) : MUTED);
+		text(lf, x + 40, 61, tl[h], !h && ready() && over_rating(target_of(0)) ? c16(K_RED) : MUTED);
 		fmt_deg(v, sizeof v, h ? st.bed : st.ext);
 		text(&f_b17, x + 40, 80, v, INK);
 	}
@@ -1640,12 +1595,12 @@ static void heater_card(int h, int y, const char *name, double cur, rgb_t col, i
 	fmt_deg(a, sizeof a, cur);
 	int x = 18 + text(&f_b28, 18, y + 58, a, INK) + 5;
 	snprintf(b, sizeof b, tgt > 0 ? "/ %d°" : L("/ off", "/ pois"), tgt);
-	int over = !h && ready() && tgt > NOZ_REC;
+	int over = !h && ready() && over_rating(tgt);
 	text(&f_b14, x, y + 58, b, c16(over ? K_RED : tgt > 0 && ready() ? col : T->muted));
 	if (over) { /* above the nozzle's rated maximum: a note between the name and the state */
 		int nx = 18 + text_w(&f_b13, name) + 8, sx = 222 - text_w(&f_m11, state) - 8;
-		snprintf(a, sizeof a, L("over %d° rec.", "yli suos. %d°"), NOZ_REC);
-		if (nx + text_w(&f_m10, a) > sx) snprintf(a, sizeof a, "> %d°", NOZ_REC);
+		snprintf(a, sizeof a, L("over %d° rec.", "yli suos. %d°"), noz_rating);
+		if (nx + text_w(&f_m10, a) > sx) snprintf(a, sizeof a, "> %d°", noz_rating);
 		text(&f_m10, nx, y + 21, a, c16(K_RED));
 	}
 	stepper(142, y + 26, "–", bm, r);
@@ -1814,54 +1769,60 @@ static void draw_move(void)
 
 /* ---------------------------------------------------------------- More -- */
 
+/* a row of the settings card: a label and two options side by side, button ids id and id + 1 */
+static void option_row(int y, const char *label, const char *o0, const char *o1, int sel, int id)
+{
+	text(&f_b13, 18, y + 20, label, INK);
+	rr_box(108, y, 116, 30, 10, c16(T->chip), c16(T->border), 1);
+	for (int i = 0; i < 2; i++) {
+		int x = 110 + i * 56, on = i == sel;
+		add(x, y, 56, 30, id + i, 1);
+		if (on || down(id + i)) rr(x, y + 2, 56, 26, 8, c16(on ? K_MORE : tint(T->chip)));
+		text_c(&f_s12, x + 28, y + 19, i ? o1 : o0, on ? WHITE : INK);
+	}
+}
+
 static void draw_more(void)
 {
 	char l[80];
 	sub_header(L("More", "Lisää"), IC_SETTINGS_13, K_MORE);
 
-	/* theme: saved in ffui.conf, kept after a restart */
-	card(8, 40, 224, 40, 14, 0);
-	text(&f_b13, 18, 65, L("Theme", "Teema"), INK);
-	rr_box(108, 45, 116, 30, 10, c16(T->chip), c16(T->border), 1);
-	for (int i = 0; i < 2; i++) {
-		int x = 110 + i * 56, sel = i == theme;
-		add(x, 45, 56, 30, B_THEME_DARK + i, 1);
-		if (sel || down(B_THEME_DARK + i)) rr(x, 47, 56, 26, 8, c16(sel ? K_MORE : tint(T->chip)));
-		text_c(&f_s12, x + 28, 64, i ? L("Light", "Vaalea") : L("Dark", "Tumma"), sel ? WHITE : INK);
-	}
+	/* saved in ffui.conf, kept after a restart */
+	card(8, 40, 224, 72, 14, 0);
+	option_row(44, L("Theme", "Teema"), L("Dark", "Tumma"), L("Light", "Vaalea"), theme, B_THEME_DARK);
+	option_row(78, L("Nozzle limit", "Suutinraja"), "240°", "265°", noz_rating == 265, B_RATE_240);
 
-	/* Klipper and the link */
-	card(8, 86, 224, 134, 14, 0);
+	/* Klipper and its host */
+	card(8, 118, 224, 102, 14, 0);
 	rgb_t sc;
 	state_label(&sc);
 	if (!strcmp(st.klippy, "ready") && st.link) sc = K_GREEN;
-	row(104, "Klipper", st.link ? st.klippy : L("no link", "ei yhteyttä"), c16(sc));
+	row(135, "Klipper", st.link ? st.klippy : L("no link", "ei yhteyttä"), c16(sc));
 	if (ready()) {
-		text(&f_m11, 18, 124, L("Endstops", "Rajakytkimet"), MUTED);
+		text(&f_m11, 18, 152, L("Endstops", "Rajakytkimet"), MUTED);
 		int x = 222;
 		for (int i = 2; i >= 0; i--) {
 			int on = !strcmp(st.endstop[i], "TRIGGERED"), known = st.endstop[i][0];
 			x -= 10;
-			circle(x + 5, 120, 5, c16(!known ? T->chip : on ? K_LIGHT : T->border));
+			circle(x + 5, 148, 5, c16(!known ? T->chip : on ? K_LIGHT : T->border));
 			char a[2] = { "XYZ"[i], 0 };
 			x -= 4 + text_w(&f_s12, a);
-			text(&f_s12, x, 124, a, INK);
+			text(&f_s12, x, 152, a, INK);
 			x -= 12;
 		}
 		/* mainboard: Klipper stops everything above mcu_temp max_temp (85 in printer.cfg) */
 		if (st.mcu_t > 0) {
 			snprintf(l, sizeof l, "%.0f °C", st.mcu_t);
-			row(142, L("Mainboard", "Emolevy"), l,
+			row(169, L("Mainboard", "Emolevy"), l,
 			    st.mcu_t >= 80 ? c16(K_RED) : st.mcu_t >= 70 ? c16(K_LIGHT) : INK);
 		}
 	} else if (st.message[0]) {
-		text_wrap(&f_m10, 18, 122, 204, 12, 3, st.message, c16(K_LIGHT));
+		text_wrap(&f_m10, 18, 149, 204, 12, 3, st.message, c16(K_LIGHT));
 	}
-	fill(18, 157, 204, 1, c16(T->border));
-	row(174, L("Host", "Palvelin"), web_label[0] ? web_label : mr_host, INK);
-	row(192, L("Printer link", "Tulostin"), "10.10.100.254:5038", INK);
+	fill(18, 179, 204, 1, c16(T->border));
+	row(194, L("Host", "Palvelin"), web_label[0] ? web_label : mr_host, INK);
 	snprintf(l, sizeof l, "%s", VERSION);
-	row(210, "ffui", l, INK);
+	row(211, "ffui", l, INK);
 
 	/* Klipper restart: two taps */
 	int en = st.link, armed = armed_id == B_RESTART;
@@ -1983,7 +1944,7 @@ static void job_tile(int i, int x, int y, int w, int h)
 	char v[24], sub[24];
 	int id = B_JT0 + i;
 	/* the nozzle tile turns red with a "!" when its target is above the nozzle's rated maximum */
-	int over = i == JT_NOZ && ready() && target_of(0) > NOZ_REC;
+	int over = i == JT_NOZ && ready() && over_rating(target_of(0));
 	rgb_t c = over ? K_RED : col[i];
 	add(x, y, w, h, id, ready());
 	chip(x, y, w, h, 10, jt_sel == i || over, c, id);
@@ -2011,9 +1972,9 @@ static void job_tile(int i, int x, int y, int w, int h)
 static void job_adjust(int y)
 {
 	char v[32], m[32];
-	int over = jt_sel == JT_NOZ && target_of(0) > NOZ_REC;
+	int over = jt_sel == JT_NOZ && over_rating(target_of(0));
 	card(8, y, 224, 40, 12, 0);
-	if (over) snprintf(m, sizeof m, L("Over %d° rec.", "Yli suos. %d°"), NOZ_REC);
+	if (over) snprintf(m, sizeof m, L("Over %d° rec.", "Yli suos. %d°"), noz_rating);
 	text(&f_m10, 18, y + 16,
 	     over ? m : jt_sel == JT_NOZ ? L("Nozzle target", "Suuttimen tavoite") : jt_sel == JT_BED ? L("Bed target", "Pedin tavoite")
 	     : jt_sel == JT_FAN ? L("Fan", "Tuuletin") : L("Speed", "Nopeus"),
@@ -2238,11 +2199,11 @@ static void draw_editor(void)
 	     L("Saved for Preheat and Filament", "Tallentuu lämmitykseen ja filamenttiin"), MUTED);
 	for (int h = 0; h < 2; h++) {
 		int y = 106 + h * 58;
-		int over = !h && ed[0] > NOZ_REC;
+		int over = !h && over_rating(ed[0]);
 		int x = 26 + text(&f_m11, 26, y + 18, h ? L("Bed", "Alusta") : L("Nozzle", "Suutin"), MUTED);
 		if (over) { /* above the nozzle's rated maximum; the steppers start at x 130 */
-			snprintf(a, sizeof a, L("> %d° rec.", "> %d° suos."), NOZ_REC);
-			if (x + 6 + text_w(&f_m10, a) > 124) snprintf(a, sizeof a, "> %d°", NOZ_REC);
+			snprintf(a, sizeof a, L("> %d° rec.", "> %d° suos."), noz_rating);
+			if (x + 6 + text_w(&f_m10, a) > 124) snprintf(a, sizeof a, "> %d°", noz_rating);
 			text(&f_m10, x + 6, y + 18, a, c16(K_RED));
 		}
 		if (ed[h] > 0)
@@ -2342,6 +2303,18 @@ static void set_theme(int t)
 	if (save_conf()) say(1, "%s: %s", CONF, strerror(errno));
 }
 
+/* heater targets stay as they are; only the warnings and limits follow */
+static void set_rating(int r)
+{
+	int low = choose_rating(r);
+	if (save_conf())
+		say(1, "%s: %s", CONF, strerror(errno));
+	else if (low == 3)
+		say(0, L("Both presets are now %d°", "Esiasetukset ovat nyt %d°"), r);
+	else if (low)
+		say(0, L("%s preset is now %d°", "%s-esiasetus on nyt %d°"), preset_name[low - 1], r);
+}
+
 static void go(int scr)
 {
 	if (cal_running() && scr != cal_kind) return; /* a calibration is left only with its own buttons */
@@ -2374,7 +2347,7 @@ static void edit_open(int p)
 static void edit_bump(int h, int d)
 {
 	if (h == 0)
-		ed[0] = clampi(ed[0] + d, NOZ_MIN, NOZ_MAX);
+		ed[0] = clampi(ed[0] + d, NOZ_MIN, noz_max());
 	else if (ed[1] <= 0)
 		ed[1] = d > 0 ? BED_MIN : 0;
 	else
@@ -2506,6 +2479,8 @@ static void action(int id)
 	case B_HEAT_OFF: fil_heater_off_now(); break;
 	case B_THEME_DARK: set_theme(0); break;
 	case B_THEME_LIGHT: set_theme(1); break;
+	case B_RATE_240: set_rating(240); break;
+	case B_RATE_265: set_rating(265); break;
 	case B_ED_NM: edit_bump(0, -5); break;
 	case B_ED_NP: edit_bump(0, 5); break;
 	case B_ED_BM: edit_bump(1, -5); break;
@@ -2653,8 +2628,8 @@ int main(int argc, char **argv)
 	signal(SIGTERM, on_sig);
 	signal(SIGINT, on_sig);
 	signal(SIGPIPE, SIG_IGN);
-	printf("ffui %s, lang %s, theme %s, PLA %d/%d, PETG %d/%d, moonraker %s:%d, cal %d %d %d %d %d %d %d\n", VERSION,
-	       lang ? "fi" : "en", theme ? "light" : "dark", preset[0][0], preset[0][1], preset[1][0], preset[1][1],
+	printf("ffui %s, lang %s, theme %s, nozzle %d, PLA %d/%d, PETG %d/%d, moonraker %s:%d, cal %d %d %d %d %d %d %d\n", VERSION,
+	       lang ? "fi" : "en", theme ? "light" : "dark", noz_rating, preset[0][0], preset[0][1], preset[1][0], preset[1][1],
 	       mr_host, mr_port, cal[0], cal[1], cal[2], cal[3], cal[4], cal[5], cal[6]);
 
 	strcpy(st.klippy, "nolink");

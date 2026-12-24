@@ -69,15 +69,18 @@ read the setting over SSH:
 ssh root@10.10.100.254 cat /opt/finder_rush/select-extruder
 ```
 
-Do not go above the limit of your nozzle. Our printer has the 265 °C one, and our
-limits are made for it: the screen shows targets above 265 °C in red, and Klipper stops
-everything at 280 °C.
+The touch screen reads the same setting and shows targets above the limit in red. You
+can change it on the screen: **More > Nozzle limit**. If the screen finds no setting, it
+uses 240 °C.
 
-**With a 240 °C nozzle you get no warning between 240 and 265 °C.** Do this first:
+The limit on the screen is a warning. You can still set a target up to 10 °C above it,
+and a print file can ask for any temperature. Only `max_temp` in `printer.cfg` really
+stops the heating, and ours is 280 °C, for the 265 °C nozzle. **With a 240 °C nozzle, do
+this first:**
 
-1. In `printer.cfg`, under `[extruder]`, change `max_temp: 280` to `max_temp: 255`.
-2. On the screen, lower the PETG preset from 250 °C: choose PETG, then tap it again.
-3. Check the nozzle temperature in your slicer's filament settings.
+1. In `printer.cfg`, under `[extruder]`, change `max_temp: 280` to `max_temp: 255`, and
+   restart Klipper. Change it back if you later put in a 265 °C nozzle.
+2. Check the nozzle temperature in your slicer's filament settings.
 
 The temperature sensor's table ends at 230 °C, so readings above that are an estimate.
 We have printed at up to 205 °C.

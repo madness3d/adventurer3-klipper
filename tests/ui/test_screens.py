@@ -8,7 +8,8 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ui"))
 import preview  # noqa: E402
 
-NEW = ["e1_cal_menu", "e3_cal_menu_unmeasured", "i1_ztop_intro_unmeasured", "i2_ztop_intro_measured", "i4_ztop_adjust", "j3_move"]
+NEW = ["e1_cal_menu", "e3_cal_menu_unmeasured", "i1_ztop_intro_unmeasured", "i2_ztop_intro_measured", "i4_ztop_adjust", "j3_move",
+       "h4_more_240", "j5_heat_over"]
 
 
 class PreviewTest(unittest.TestCase):
