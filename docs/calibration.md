@@ -59,5 +59,25 @@ PID_CALIBRATE HEATER=extruder TARGET=220
 SAVE_CONFIG
 ```
 
-The 0.4 mm nozzle is rated for 265 °C. The screen shows higher targets in red, and
-Klipper stops everything at 280 °C.
+### Check which nozzle you have
+
+Flashforge has nozzles for **240 °C** and for **265 °C**. The stock software has a
+setting for it, `0.4-240` or `0.4-265`, under Tools > Setting > Extruder. You can also
+read the setting over SSH:
+
+```bash
+ssh root@10.10.100.254 cat /opt/finder_rush/select-extruder
+```
+
+Do not go above the limit of your nozzle. Our printer has the 265 °C one, and our
+limits are made for it: the screen shows targets above 265 °C in red, and Klipper stops
+everything at 280 °C.
+
+**With a 240 °C nozzle you get no warning between 240 and 265 °C.** Do this first:
+
+1. In `printer.cfg`, under `[extruder]`, change `max_temp: 280` to `max_temp: 255`.
+2. On the screen, lower the PETG preset from 250 °C: choose PETG, then tap it again.
+3. Check the nozzle temperature in your slicer's filament settings.
+
+The temperature sensor's table ends at 230 °C, so readings above that are an estimate.
+We have printed at up to 205 °C.
