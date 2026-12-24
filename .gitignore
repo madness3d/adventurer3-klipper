@@ -1,0 +1,7 @@
+build/
+ui/ffui
+ui/ffui.stripped
+__pycache__/
+*.pyc
+authorized_keys
+*.ipk

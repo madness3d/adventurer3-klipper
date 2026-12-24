@@ -1,0 +1,5 @@
+6b189e0955b5f3e5b074a7f6945491b2cc606d3a17723e61b33cf03c875b2f68  libopenssl_1.0.2g-1_ramips_24kec.ipk  https://archive.openwrt.org/chaos_calmer/15.05.1/ramips/mt7688/packages/base/libopenssl_1.0.2g-1_ramips_24kec.ipk
+f224150619b337751520867f3438cb6f4985be6acf773a85325b368220ea0e23  openssh-keygen_7.1p2-1_ramips_24kec.ipk  https://archive.openwrt.org/chaos_calmer/15.05.1/ramips/mt7688/packages/packages/openssh-keygen_7.1p2-1_ramips_24kec.ipk
+f8b6197cc9f05dbb9a77b9e68bcf0b8bb2fcfce412b7e1c7f237be78befdc9b0  openssh-server_7.1p2-1_ramips_24kec.ipk  https://archive.openwrt.org/chaos_calmer/15.05.1/ramips/mt7688/packages/packages/openssh-server_7.1p2-1_ramips_24kec.ipk
+f41c1b4cf039b7e28dc1f4fd7805e862c27a976369ce17198efb992aeb2fd818  socat_1.7.3.0-1_ramips_24kec.ipk  https://archive.openwrt.org/chaos_calmer/15.05.1/ramips/mt7688/packages/packages/socat_1.7.3.0-1_ramips_24kec.ipk
+6b9929d50226aaa7be8801583cffa1d9a834f4e7b725daaeca7b41d938b3232a  stm32flash_0.4-1_ramips_24kec.ipk  https://archive.openwrt.org/chaos_calmer/15.05.1/ramips/mt7688/packages/packages/stm32flash_0.4-1_ramips_24kec.ipk

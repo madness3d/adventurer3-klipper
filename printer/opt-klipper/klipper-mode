@@ -1,0 +1,296 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only
+# The user's command for Klipper mode. Run on the printer as root.
+
+R="${FFA3_ROOT:-}"
+K="$R/opt/klipper"
+LOG="$R/tmp/klipper-mode.log"
+LOCK="$R/tmp/klipper-mode.lock"
+TESTED_MODEL=Adventurer3-Lite
+TESTED_CHIP=0x0414
+NO_HEX="no stock motion firmware found on the printer: to go back you need Flashforge's update package on a USB stick"
+. "$(dirname "$0")/mcu.sh"
+
+usage() {
+	cat <<'USAGE'
+Usage: /opt/klipper/klipper-mode COMMAND
+  status            show the current mode (changes nothing)
+  check             ask the motion chip for its ID (writes nothing)
+  on [FILE]         write the Klipper firmware and switch to Klipper mode
+                    (FILE defaults to /opt/klipper/klipper.bin)
+  firmware FILE     update the Klipper firmware
+  --any-chip        with on or firmware: write also to a chip other than
+                    0x0414, at your own risk
+  off               back to the stock Flashforge software
+  uninstall         restore the changed stock files and go back to stock
+USAGE
+	exit 2
+}
+
+die() {
+	echo "$1"
+	exit 3
+}
+
+say_restart() {
+	echo "Restart the printer to get the screen back."
+}
+
+model_name() {
+	local name
+	name=$(sed -n 's/^MACHINE=//p' "$R/opt/auto_run.sh" 2>/dev/null | head -n 1 | tr -d '"\r')
+	echo "${name:-unknown}"
+}
+
+has_stock_hex() {
+	ls "$R"/opt/stm32/Adventurer3-ISP-STM-*.hex > /dev/null 2>&1
+}
+
+# say_way_back TEXT: TEXT holds only if the stock motion firmware is there
+say_way_back() {
+	if has_stock_hex; then echo "$1"; else echo "$NO_HEX"; fi
+}
+
+# ---------- commands that run as a detached job
+
+job_check() {
+	local id rc
+	mcu_free_port || { echo "error: a program still holds /dev/ttyS1; nothing was changed"; return 3; }
+	id=$(mcu_probe)
+	case $? in
+		0)
+			if [ "$id" = $TESTED_CHIP ]; then
+				echo "chip: $id - tested"
+				rc=0
+			else
+				echo "chip: $id - not tested (see --any-chip)"
+				rc=3
+			fi ;;
+		2) echo "chip: $id - not tested (stm32flash cannot write this chip)"; rc=3 ;;
+		*) echo "chip: no answer"; rc=3 ;;
+	esac
+	say_restart
+	return $rc
+}
+
+# check_chip ANY_CHIP(yes|no): may the firmware be written to this chip?
+check_chip() {
+	local id
+	id=$(mcu_probe)
+	case $? in
+		0) ;;
+		2) echo "chip: $id - stm32flash cannot write this chip, nothing was changed"; return 3 ;;
+		*) echo "chip: no answer - nothing can be written, nothing was changed"; return 3 ;;
+	esac
+	[ "$id" != $TESTED_CHIP ] || return 0
+	if [ "$1" = yes ]; then
+		echo "chip: $id - not tested, writing anyway (--any-chip)"
+		return 0
+	fi
+	echo "chip: $id - not tested, nothing was changed"
+	echo "The firmware is built for $TESTED_CHIP. 'klipper-mode on --any-chip' or"
+	echo "'klipper-mode firmware FILE --any-chip' writes it anyway, at your own risk."
+	return 3
+}
+
+# job_write FILE ANY_CHIP: check the chip, write FILE, switch to Klipper mode
+job_write() {
+	mcu_free_port || { echo "error: a program still holds /dev/ttyS1; nothing was written"; return 3; }
+	check_chip "$2" || { say_restart; return 3; }
+	if ! mcu_write "$1"; then
+		echo "Writing failed, trying once more."
+		if ! mcu_write "$1"; then
+			rm -f "$K/enabled"
+			sync
+			echo "Writing failed twice. The printer still has its Linux software."
+			say_way_back "After a restart the stock screen offers \"press ok to repair\": OK writes the stock firmware back."
+			return 4
+		fi
+	fi
+	keep_firmware "$1"
+	: > "$K/enabled" || { echo "error: cannot create $K/enabled"; return 1; }
+	rm -f "$K/enabled.off"
+	sync
+	echo "Klipper mode is on. The printer restarts now."
+}
+
+keep_firmware() {
+	cmp -s "$1" "$K/klipper.bin" && return 0
+	cp "$1" "$K/klipper.bin.new" && mv "$K/klipper.bin.new" "$K/klipper.bin" ||
+		echo "warning: could not keep a copy as $K/klipper.bin"
+}
+
+# run_job REBOOT(yes|no) FUNCTION [ARGS]: run it so that a dropped SSH
+# connection cannot interrupt it, and show its log. Exits with its code.
+run_job() {
+	local reboot_after=$1 seen job
+	shift
+	mkdir "$LOCK" 2>/dev/null ||
+		die "Another klipper-mode job is running (see /tmp/klipper-mode.log). Wait, or restart the printer."
+	: >> "$LOG"
+	seen=$(wc -l < "$LOG")
+	(
+		trap '' HUP INT TERM
+		( "$@" )
+		rc=$?
+		rmdir "$LOCK"
+		echo "RESULT $rc"
+		if [ $rc = 0 ] && [ "$reboot_after" = yes ]; then
+			sleep 2
+			reboot
+		fi
+	) < /dev/null >> "$LOG" 2>&1 &
+	job=$!
+	follow_job "$job" "$seen"
+	exit $?
+}
+
+# follow_job PID LINES_ALREADY_SEEN: print new log lines until "RESULT code"
+follow_job() {
+	local job=$1 seen=$2 total new code alive
+	while true; do
+		alive=1
+		kill -0 "$job" 2>/dev/null || alive=
+		total=$(wc -l < "$LOG")
+		if [ "$total" -gt "$seen" ]; then
+			new=$(sed -n "$((seen + 1)),$((total))p" "$LOG")
+			seen=$total
+			printf '%s\n' "$new" | grep -v '^RESULT '
+			code=$(printf '%s\n' "$new" | sed -n 's/^RESULT //p')
+			if [ -n "$code" ]; then
+				wait "$job"
+				return "$code"
+			fi
+		fi
+		if [ -z "$alive" ]; then
+			echo "The job ended without a result, see /tmp/klipper-mode.log"
+			return 1
+		fi
+		sleep 1
+	done
+}
+
+# ---------- checks before writing (none of them changes anything)
+
+check_file() {
+	local size
+	[ -f "$1" ] || die "error: firmware file $1 not found"
+	case "$1" in
+		*.bin) ;;
+		*) die "error: the firmware file must end in .bin" ;;
+	esac
+	size=$(($(wc -c < "$1")))
+	[ $size -ge 10000 ] && [ $size -le 262144 ] ||
+		die "error: $1 is $size bytes, expected 10000 to 262144"
+}
+
+warn_model() {
+	local model
+	model=$(model_name)
+	[ "$model" != $TESTED_MODEL ] || return 0
+	echo "Model $model has not been tested."
+	echo "Check in printer.cfg that pins, drivers (the Pro has TMC2209) and temperature limits match your printer."
+	echo "Stay next to it with a hand near the power switch."
+}
+
+warn_board() {
+	[ ! -e "$R/root/HK32" ] ||
+		echo "warning: /root/HK32 found: this motion chip is not the tested one."
+	[ ! -e "$R/root/N32" ] ||
+		echo "warning: /root/N32 found: Nation N32 chips have not worked with this method; nothing is written if the chip does not answer."
+	has_stock_hex || echo "warning: $NO_HEX"
+}
+
+check_printer() {
+	grep -q /opt/klipper/enabled "$R/opt/auto_run.sh" ||
+		die "error: /opt/auto_run.sh has no Klipper mode lines, install with the USB stick first"
+	grep -qx 'no-dhcp-interface=br-lan' "$R/etc/dnsmasq.conf" ||
+		die "error: /etc/dnsmasq.conf lacks no-dhcp-interface=br-lan, install with the USB stick first"
+}
+
+# cmd_write [FILE] [--any-chip]
+cmd_write() {
+	local file="" any=no arg
+	for arg in "$@"; do
+		case "$arg" in
+			--any-chip) any=yes ;;
+			*) [ -z "$file" ] || usage; file=$arg ;;
+		esac
+	done
+	file=${file:-$K/klipper.bin}
+	warn_model
+	check_file "$file"
+	check_printer
+	warn_board
+	run_job yes job_write "$file" $any
+}
+
+# ---------- other commands
+
+cmd_status() {
+	local model
+	model=$(model_name)
+	[ "$model" = $TESTED_MODEL ] || model="$model (not tested)"
+	echo "model: $model"
+	if [ -f "$K/enabled" ]; then echo "mode: klipper"; else echo "mode: stock"; fi
+	if [ -f "$K/klipper.bin" ]; then
+		echo "firmware: /opt/klipper/klipper.bin ($(($(wc -c < "$K/klipper.bin"))) bytes)"
+	else
+		echo "firmware: missing"
+	fi
+	if pidof socat > /dev/null; then echo "bridge: running"; else echo "bridge: not running"; fi
+}
+
+not_while_busy() {
+	[ ! -d "$LOCK" ] || die "A klipper-mode job is still running (see /tmp/klipper-mode.log)."
+}
+
+stock_and_reboot() {
+	if [ -f "$K/enabled" ]; then
+		mv "$K/enabled" "$K/enabled.off" || die "error: cannot rename $K/enabled"
+	fi
+	sync
+	echo "Stock mode. The printer restarts now."
+	say_way_back "The screen will say \"firmware update failed, press ok to repair\": press OK, it writes the stock firmware back."
+	reboot
+}
+
+cmd_off() {
+	not_while_busy
+	if [ ! -f "$K/enabled" ]; then
+		echo "Already in stock mode."
+		exit 0
+	fi
+	stock_and_reboot
+}
+
+# restore FILE from FILE.stock, if that copy exists
+restore_stock() {
+	[ -f "$1.stock" ] || return 0
+	cp "$1.stock" "$1.new" && cmp -s "$1.stock" "$1.new" && mv "$1.new" "$1" ||
+		die "error: could not restore $1"
+}
+
+cmd_uninstall() {
+	not_while_busy
+	if [ ! -f "$R/opt/auto_run.sh.stock" ] && grep -q /opt/klipper/enabled "$R/opt/auto_run.sh"; then
+		die "error: /opt/auto_run.sh.stock is missing, nothing was changed"
+	fi
+	restore_stock "$R/opt/auto_run.sh"
+	restore_stock "$R/etc/dnsmasq.conf"
+	echo "SSH and /opt/klipper stay. To delete them: rm -r /opt/klipper; /etc/init.d/sshd disable"
+	stock_and_reboot
+}
+
+case "$1" in
+	status) cmd_status ;;
+	check) run_job no job_check ;;
+	on) shift; cmd_write "$@" ;;
+	firmware)
+		shift
+		case "$1" in ''|--any-chip) [ -n "$2" ] && [ "$2" != --any-chip ] || usage ;; esac
+		cmd_write "$@" ;;
+	off) cmd_off ;;
+	uninstall) cmd_uninstall ;;
+	*) usage ;;
+esac

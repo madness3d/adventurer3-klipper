@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Template: install.sh replaces @USER@ and @INTERFACE@.
+[Unit]
+Description=Adventurer 3 Lite: FIRMWARE_RESTART Klipper when the printer comes back on
+After=moonraker.service
+Wants=moonraker.service
+
+[Service]
+User=@USER@
+# NET_ADMIN: put the 10.10.100.2 address back. NET_RAW: ping, needed on some systems.
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
+ExecStart=/usr/bin/python3 /usr/local/bin/ffa3-autoconnect --interface @INTERFACE@
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

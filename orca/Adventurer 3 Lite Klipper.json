@@ -1,0 +1,155 @@
+{
+    "type": "machine",
+    "name": "Adventurer 3 Lite Klipper",
+    "from": "User",
+    "printer_technology": "FFF",
+    "deretraction_speed": [
+        "20"
+    ],
+    "extruder_colour": [
+        "#FCE94F"
+    ],
+    "extruder_offset": [
+        "0x0"
+    ],
+    "gcode_flavor": "klipper",
+    "silent_mode": "0",
+    "machine_max_acceleration_e": [
+        "500"
+    ],
+    "machine_max_acceleration_extruding": [
+        "2000"
+    ],
+    "machine_max_acceleration_retracting": [
+        "500"
+    ],
+    "machine_max_acceleration_x": [
+        "2000"
+    ],
+    "machine_max_acceleration_y": [
+        "2000"
+    ],
+    "machine_max_acceleration_z": [
+        "100"
+    ],
+    "machine_max_speed_e": [
+        "30"
+    ],
+    "machine_max_speed_x": [
+        "150"
+    ],
+    "machine_max_speed_y": [
+        "150"
+    ],
+    "machine_max_speed_z": [
+        "20"
+    ],
+    "machine_max_jerk_e": [
+        "2.5"
+    ],
+    "machine_max_jerk_x": [
+        "8"
+    ],
+    "machine_max_jerk_y": [
+        "8"
+    ],
+    "machine_max_jerk_z": [
+        "0.4"
+    ],
+    "machine_min_extruding_rate": [
+        "0",
+        "0"
+    ],
+    "machine_min_travel_rate": [
+        "0",
+        "0"
+    ],
+    "max_layer_height": [
+        "0.4"
+    ],
+    "min_layer_height": [
+        "0.01"
+    ],
+    "printable_height": "148",
+    "extruder_clearance_radius": "42.3",
+    "extruder_clearance_height_to_rod": "24.93",
+    "extruder_clearance_height_to_lid": "150",
+    "nozzle_diameter": [
+        "0.4"
+    ],
+    "printer_settings_id": "Adventurer 3 Lite Klipper",
+    "printer_variant": "0.4",
+    "retraction_minimum_travel": [
+        "2"
+    ],
+    "retract_before_wipe": [
+        "100%"
+    ],
+    "retract_when_changing_layer": [
+        "0"
+    ],
+    "retraction_length": [
+        "4.5"
+    ],
+    "retract_length_toolchange": [
+        "2"
+    ],
+    "z_hop": [
+        "0"
+    ],
+    "retract_restart_extra": [
+        "0"
+    ],
+    "retract_restart_extra_toolchange": [
+        "0"
+    ],
+    "retraction_speed": [
+        "20"
+    ],
+    "single_extruder_multi_material": "1",
+    "change_filament_gcode": "",
+    "wipe": [
+        "1"
+    ],
+    "z_lift_type": "NormalLift",
+    "default_print_profile": "0.20mm Standard @Adventurer 3 Lite Klipper",
+    "before_layer_change_gcode": ";BEFORE_LAYER_CHANGE\n;[layer_z]",
+    "machine_start_gcode": "SET_PRINT_STATS_INFO TOTAL_LAYER=[total_layer_count]\n{if filament_type[initial_tool]==\"ABS\" or filament_type[initial_tool]==\"ASA\"}CHAMBER_PREHEAT BED_TEMP=[bed_temperature_initial_layer_single] MINUTES=30\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\nCHAMBER_PREHEAT_WAIT\n{endif}START_PRINT BED_TEMP=[bed_temperature_initial_layer_single] EXTRUDER_TEMP=[nozzle_temperature_initial_layer] {if filament_type[initial_tool]==\"ABS\" or filament_type[initial_tool]==\"ASA\"}CHAMBER_FAN=0 CHAMBER_VENT=600{else}CHAMBER_FAN=1{endif}\n",
+    "machine_end_gcode": "END_PRINT\n",
+    "machine_max_acceleration_travel": [
+        "2000"
+    ],
+    "machine_pause_gcode": "PAUSE",
+    "default_filament_profile": [
+        "Generic PLA @Adventurer 3 Lite Klipper"
+    ],
+    "bed_exclude_area": [
+        "0x0"
+    ],
+    "layer_change_gcode": ";AFTER_LAYER_CHANGE\n;[layer_z]\nSET_PRINT_STATS_INFO CURRENT_LAYER={layer_num + 1}\n",
+    "scan_first_layer": "0",
+    "nozzle_type": "stainless_steel",
+    "auxiliary_fan": "0",
+    "printable_area": [
+        "4x4",
+        "154x4",
+        "154x151",
+        "4x151"
+    ],
+    "enable_filament_ramming": "0",
+    "purge_in_prime_tower": "0",
+    "thumbnails": "80x60",
+    "use_relative_e_distances": "0",
+    "z_hop_types": "Auto Lift",
+    "wipe_distance": "2",
+    "manual_filament_change": "1",
+    "parking_pos_retraction": "0",
+    "cooling_tube_length": "0",
+    "cooling_tube_retraction": "0",
+    "extra_loading_move": "0",
+    "printer_model": "Flashforge Adventurer 3 Series",
+    "version": "2.3.2.60",
+    "host_type": "octoprint",
+    "print_host": "",
+    "z_offset": "0"
+}
