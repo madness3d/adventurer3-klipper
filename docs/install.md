@@ -28,6 +28,14 @@ tools/build_ui.sh
 tools/make_stick.sh --key ~/.ssh/id_ed25519.pub
 ```
 
+On a Mac, or if you do not want to compile the touch screen program, download `ffui`
+from the [releases page](https://github.com/madness3d/adventurer3-klipper/releases)
+instead of running `tools/build_ui.sh`, and give its location:
+
+```bash
+tools/make_stick.sh --key ~/.ssh/id_ed25519.pub --ui ~/Downloads/ffui
+```
+
 Use the `.pub` file: that is the public half of your key. Copy the **contents** of
 `build/usb_stick/` to the stick, so that `flashforge_init.sh` is at its top level.
 
