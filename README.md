@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/images/logo.png" width="200" alt="A3 Klipper"></p>
+
 # Klipper for the Flashforge Adventurer 3, with a working touch screen
 
 Run [Klipper](https://www.klipper3d.org/) on a Flashforge Adventurer 3
