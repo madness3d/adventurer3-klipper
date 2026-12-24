@@ -81,6 +81,7 @@ better slicer settings.
 | Touch screen: preheat, filament, movement, light, prints, bed mesh, Z offset | works |
 | Reconnecting after a restart of Klipper or the printer | works |
 | Going back to the stock software | works |
+| Changing the boot logo and putting the old one back | works |
 | PETG, ABS, ASA | preheating and fan settings included. The slicer profiles are for PLA |
 | USB stick installer, host installer, nozzle height screen | not tested yet. Our own printer was set up by hand |
 | Adventurer 3, Adventurer 3 Pro | should work, not tested |
@@ -95,6 +96,7 @@ better slicer settings.
    has been measured.** Values from another printer can press the nozzle into the
    bed.
 4. Import the [OrcaSlicer profiles](orca/).
+5. Optional: [change the boot logo](docs/boot-logo.md).
 
 Going back: [restore the stock software](docs/restore.md).
 Curious: [how it works](docs/how-it-works.md).

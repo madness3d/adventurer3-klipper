@@ -47,7 +47,7 @@ class Installed(unittest.TestCase):
         self.assertEqual(sorted(x.name for x in (self.p.root / "sys/class/gpio/gpio41").iterdir()), ["value"])
         self.assertNotIn("41", (self.p.root / "sys/class/gpio/export").read_text())
         for script in (REPO / "printer").rglob("*"):
-            if script.is_file() and script.suffix != ".img":
+            if script.is_file() and script.suffix not in (".img", ".png"):
                 code = [l.split("#")[0] for l in script.read_text().splitlines()]
                 self.assertFalse(any("gp 41" in l or "gpio41" in l for l in code), script)
 

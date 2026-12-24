@@ -24,6 +24,9 @@ command tells you how to remove it.
 
 On the host: `sudo host/install.sh --uninstall`.
 
+If you changed the boot logo, [put the old one back](boot-logo.md#3-put-the-old-logo-back)
+separately, before you remove SSH.
+
 ## When something does not work
 
 | Problem | What to do |
